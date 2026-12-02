@@ -1,0 +1,46 @@
+FROM pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONPATH=/workspace/FlexiCT \
+    INPUT_DIR=/workspace/inputs \
+    OUTPUT_DIR=/workspace/outputs \
+    MODEL=flexict-vlm \
+    CHECKPOINT=/workspace/checkpoints/3D_VLM_final_model.pth \
+    TARGET_SPACING=2,2,2 \
+    MAX_SHAPE=96,192,192 \
+    DEVICE=auto \
+    AMP=auto \
+    OUTPUT_DIM=2048 \
+    OUTPUT_LAYOUT=flat
+
+RUN groupadd --system user && \
+    useradd --create-home --no-log-init --system --gid user user && \
+    mkdir -p /workspace/inputs /workspace/outputs /workspace/checkpoints && \
+    chown -R user:user /workspace
+
+WORKDIR /workspace/FlexiCT
+
+RUN python -m pip install --upgrade pip && \
+    python -m pip install --no-cache-dir \
+      numpy==2.3.2 \
+      SimpleITK==2.5.2 \
+      h5py==3.14.0 \
+      tqdm==4.67.1
+
+COPY --chown=user:user flexi_ct ./flexi_ct
+COPY --chown=user:user downstream/__init__.py ./downstream/__init__.py
+COPY --chown=user:user downstream/cvpr26_3dctfm ./downstream/cvpr26_3dctfm
+COPY --chown=user:user LICENSE readme.md ./
+COPY --chown=user:user 3D_VLM_final_model.pth /workspace/checkpoints/3D_VLM_final_model.pth
+
+RUN chmod +x /workspace/FlexiCT/downstream/cvpr26_3dctfm/extract_feat_LP.sh
+
+USER user
+WORKDIR /workspace/FlexiCT/downstream/cvpr26_3dctfm
+
+# Codabench supplies this same command explicitly. CMD also makes a plain
+# `docker run IMAGE` useful for local smoke tests, while an empty entrypoint
+# ensures the organizer command is not intercepted.
+ENTRYPOINT []
+CMD ["sh", "extract_feat_LP.sh"]

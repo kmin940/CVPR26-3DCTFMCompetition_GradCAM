@@ -1,0 +1,4 @@
+[submodule "colipri"]
+	path = colipri
+	url = https://github.com/kmin940/colipri_CVPR26CTFM.git
+	branch = gradcam

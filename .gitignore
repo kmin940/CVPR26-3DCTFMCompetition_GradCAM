@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.nii
+*.nii.gz
+*.npz
+*.pth
+out*/
+CLAUDE_LOG.md
+*.ckpt
+*.safetensors

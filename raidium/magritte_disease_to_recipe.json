@@ -1,0 +1,21 @@
+{
+  "_doc": "Best Magritte recipe per disease (val balanced acc, AMOS+COVID+LUNA). All recipes are a '+'-separated list of feature components. Recipes use needs_mask=true when at least one component is cls_roi or cls_bbox*. slot is the organ-query index (102-organ union vocab from training caches).",
+  "_default_recipe": "queries_slot+queries_pooled",
+  "splenomegaly": {"recipe": "queries_slot", "slot": 84},
+  "adrenal_hyperplasia": {"recipe": "cls_roi+queries_slot", "slot": 2},
+  "fatty_liver": {"recipe": "cls_bbox10+queries_slot", "slot": 46, "bbox_padding": 0.10},
+  "cholecystitis": {"recipe": "queries_slot+queries_pooled", "slot": 29},
+  "liver_calcifications": {"recipe": "queries_slot", "slot": 46},
+  "hydronephrosis": {"recipe": "cls_roi", "slot": 44},
+  "gallstone": {"recipe": "cls_bbox20+cls_roi+queries_pooled", "slot": 29, "bbox_padding": 0.20},
+  "liver_lesion": {"recipe": "cls_bbox10", "slot": 46, "bbox_padding": 0.10},
+  "kidney_stone": {"recipe": "cls_bbox10", "slot": 44, "bbox_padding": 0.10},
+  "liver_cyst": {"recipe": "cls_bbox20+cls_roi+queries_pooled", "slot": 46, "bbox_padding": 0.20},
+  "renal_cyst": {"recipe": "cls_roi", "slot": 44},
+  "atherosclerosis": {"recipe": "queries_slot+queries_pooled", "slot": 4},
+  "colorectal_cancer": {"recipe": "cls+queries_slot", "slot": 20},
+  "ascites": {"recipe": "cls", "slot": 60},
+  "lymphadenopathy": {"recipe": "cls+queries_slot+queries_pooled", "slot": 48},
+  "covid": {"recipe": "queries_slot", "slot": 47},
+  "lung_nodule_malignancy": {"recipe": "queries_slot", "slot": 47}
+}

@@ -1,0 +1,305 @@
+optim:
+  epochs: 120
+  epoch_length: 1000
+  warmup_epochs: 8
+  cooldown_epochs: 8
+run_id: 70620a62f51a46bf944646c9
+env: null
+eval_only: false
+trainer:
+  _target_: pytorch_lightning.Trainer
+  max_steps: ${eval:${optim.epoch_length}*${optim.epochs}}
+  precision: bf16-mixed
+  val_check_interval: 120000
+  enable_checkpointing: true
+  gradient_clip_val: null
+  limit_val_batches: 2
+  accelerator: gpu
+  use_distributed_sampler: false
+  devices: auto
+  num_nodes: ${oc.decode:${oc.env:SLURM_JOB_NUM_NODES,"1"}}
+  log_every_n_steps: 1
+  num_sanity_val_steps: 0
+  default_root_dir: experiments/magritte/70620a62f51a46bf944646c9
+  callbacks:
+  - ${callbacks.learning_rate_monitor}
+  - ${callbacks.progress_bar}
+  - ${callbacks.model_checkpoint}
+  - ${callbacks.model_checkpoint_eval}
+  - ${callbacks.timing}
+  accumulate_grad_batches: 1
+data:
+  version: 1.0.0
+  subset_name: combined
+  labels_path:
+    chest:
+    - /lustre/fsn1/projects/rech/tgi/commun/findings/INSPECT-1.0.0/raidium-1.1.0/annotations/labels.json
+    - /lustre/fsn1/projects/rech/tgi/commun/findings/CT-RATE-2.0.0/raidium-1.1.0/annotations/labels.json
+    abdomen:
+    - /lustre/fsn1/projects/rech/tgi/commun/findings/Stanford-Abdominal-CT-1.0.0/raidium-1.1.0/annotations/labels.json
+  benchmark_json_path:
+    chest:
+    - /lustre/fsn1/projects/rech/tgi/commun/findings/INSPECT-1.0.0/raidium-1.1.0/annotations/benchmark.json
+    - /lustre/fsn1/projects/rech/tgi/commun/findings/CT-RATE-2.0.0/raidium-1.1.0/annotations/benchmark.json
+    abdomen:
+    - /lustre/fsn1/projects/rech/tgi/commun/findings/Stanford-Abdominal-CT-1.0.0/raidium-1.1.0/annotations/benchmark.json
+  train:
+    _target_: dinov2.data.datasets.create_webdataset3D_composite
+    subset_name: ${data.subset_name}
+    labels_path: ${data.labels_path}
+    roots:
+    - /lustre/fsn1/projects/rech/tgi/commun/web_datasets/INSPECT-2.0.0/train/data-{000000..000316}.tar
+    - /lustre/fsn1/projects/rech/tgi/commun/web_datasets/CT-RATE-2.0.0/train/data-{000000..001245}.tar
+    - /lustre/fsn1/projects/rech/tgi/commun/web_datasets/Stanford-Abdominal-CT-1.0.0/train/data-{000000..000279}.tar
+    filter_selection_volume_strategies:
+    - null
+    - at_most_k_series_all_findings.json
+    - null
+    section_included: null
+    is_text_cached: true
+    text_model_name: ${text_model_name}
+    encoded_reports_suffix: ${reports_suffix}
+    text_selection_mode: all_organs_with_global
+    shuffle: 100
+  val:
+    _target_: dinov2.data.datasets.create_webdataset3D_composite
+    subset_name: ${data.subset_name}
+    labels_path: ${data.labels_path}
+    roots:
+    - /lustre/fsn1/projects/rech/tgi/commun/web_datasets/INSPECT-2.0.0/val/data-{000000..000017}.tar
+    - /lustre/fsn1/projects/rech/tgi/commun/web_datasets/CT-RATE-2.0.0/val/data-{000000..000081}.tar
+    - /lustre/fsn1/projects/rech/tgi/commun/web_datasets/Stanford-Abdominal-CT-1.0.0/val/data-{000000..000092}.tar
+    filter_selection_volume_strategies: ${data.train.filter_selection_volume_strategies}
+    section_included: ${data.train.section_included}
+    is_text_cached: true
+    text_model_name: ${text_model_name}
+    encoded_reports_suffix: ${reports_suffix}
+    text_selection_mode: all_organs_with_global
+    shuffle: 100
+  test:
+    _target_: dinov2.data.datasets.create_webdataset3D_composite
+    subset_name: ${data.subset_name}
+    labels_path: ${data.labels_path}
+    roots:
+    - /lustre/fsn1/projects/rech/tgi/commun/web_datasets/INSPECT-2.0.0/test/data-{000000..000053}.tar
+    filter_selection_volume_strategies: null
+    section_included: null
+data_module:
+  _target_: dinov2.train.composite_data_module.CompositeWebDatasetDataModule
+  image_transform:
+    _target_: raidium.rd.models.pillar0.AtlasTransform
+    depth_last: true
+    target_shape:
+    - 192
+    - 192
+    - 192
+    target_spacing:
+    - 1.5
+    - 1.5
+    - 1.5
+    cpu_transforms:
+    - _target_: raidium.rd.models.pillar0.atlas_transform.PrepareVolume
+      depth_last: ${data_module.image_transform.depth_last}
+      flip_depth: true
+    - _target_: raidium.rd.models.pillar0.atlas_transform.Resample3D
+      target_spacing: ${data_module.image_transform.target_spacing}
+    - _target_: raidium.rd.models.pillar0.atlas_transform.Crop3D
+      target_shape: ${data_module.image_transform.precomputed_shape}
+    - _target_: raidium.rd.models.pillar0.atlas_transform.Pad3D
+      target_shape: ${data_module.image_transform.precomputed_shape}
+    precomputed: true
+    precomputed_shape:
+    - 224
+    - 224
+    - 224
+  text_transform:
+    _target_: dinov2.data.TextTransform
+  data_loader:
+    _target_: torch.utils.data.DataLoader
+    batch_size: 6
+    num_workers: 8
+    pin_memory: true
+    persistent_workers: true
+    prefetch_factor: 3
+model_module:
+  _objectives_text_model:
+    _target_: transformers.AutoModel.from_pretrained
+    pretrained_model_name_or_path: Qwen/Qwen3-Embedding-8B
+  _objectives_tokenizer:
+    _target_: transformers.AutoTokenizer.from_pretrained
+    pretrained_model_name_or_path: Qwen/Qwen3-Embedding-8B
+  scheduler:
+    _target_: dinov2.train.multimodal_scheduler.WarmupStableDecayScheduler
+    warmup_steps: ${eval:${optim.epoch_length}*${optim.warmup_epochs}}
+    max_steps: ${trainer.max_steps}
+    base_value: 0.00015
+    final_value: 1.0e-06
+    cooldown_steps: ${eval:${optim.cooldown_epochs} * ${optim.epoch_length}}
+  vision_model:
+    _target_: raidium.rd.models.pillar0.multimodal_atlas.MultiModalAtlas
+    config:
+      _target_: raidium.rd.models.pillar0.multimodal_atlas.MultiModalAtlasConfig
+      embed_dim: 576
+      num_classes: 0
+      multiscale_feats: true
+      atlas_config:
+        modalities:
+          abdomen_ct:
+            image_size:
+            - 192
+            - 192
+            - 192
+            patch_size:
+            - 6
+            - 6
+            - 6
+            in_chans: 11
+            num_features: 96
+            merge_ratio:
+            - 4
+            - 4
+            - 4
+            local2global:
+            - 4
+            - 4
+            - 4
+        model:
+          atlas_args:
+            dim: 192
+            num_heads: 6
+            mlp_ratio: 4.0
+            qkv_bias: true
+            drop: 0.0
+            attn_drop: 0.0
+            drop_path: 0.3
+          stages:
+          - 2
+          - 2
+          - 8
+  _target_: dinov2.train.composite_module.CompositeTrainingModule
+  accum_freq_with_matrix: 1
+  is_text_cached: false
+  projection_dim: 1152
+  use_projection_vision: true
+  text_embed_dim: null
+  dropout: 0.0
+  gather_features: false
+  gather_features_with_grad: true
+  gpu_transforms:
+  - _target_: raidium.rd.models.pillar0.atlas_transform.RandomCrop3D
+    target_shape: ${data_module.image_transform.target_shape}
+    training: true
+  - _target_: raidium.rd.models.pillar0.atlas_transform.Rotation3D
+    degrees: 10.0
+    p: 0.5
+    training: true
+    axes: all
+  - _target_: raidium.rd.models.pillar0.atlas_transform.RandomIntensityShift
+    scale_range:
+    - 0.95
+    - 1.05
+    shift_range:
+    - -10.0
+    - 10.0
+    p: 0.5
+    training: true
+  - _target_: raidium.rd.models.pillar0.atlas_transform.ApplyWindowing
+  objectives:
+  - _target_: dinov2.train.objectives.CLIPObjective
+    vision_embed_dim: ${model_module.vision_model.config.embed_dim}
+    projection_dim: 576
+    context_length: 512
+    is_text_cached: true
+    use_projection_vision: false
+    text_embed_dim: 4096
+    dropout: 0.0
+    min_temp: 0.0
+    gather_features: true
+    gather_features_with_grad: true
+    loss:
+      _target_: dinov2.train.loss.CLIPLoss
+    text_model: ${model_module._objectives_text_model}
+    tokenizer: ${model_module._objectives_tokenizer}
+  - _target_: dinov2.train.objectives.ParallelOrganCLIPObjective
+    vision_embed_dim: ${model_module.vision_model.config.embed_dim}
+    patch_embed_dim: ${model_module.vision_model.config.atlas_config.model.atlas_args.dim}
+    projection_dim: 576
+    text_embed_dim: 4096
+    num_heads: 1
+    num_organs: ${num_organs_cap}
+    num_scales: 3
+    num_global_variants: ${model_module.num_global_variants}
+    use_projection_text: true
+    dropout: 0.0
+    min_temp: 0.0
+    gather_features: true
+    gather_features_with_grad: true
+    min_samples_per_organ: 2
+    loss:
+      _target_: dinov2.train.loss.CLIPLoss
+  text_selection_mode: all_organs_with_global
+  num_global_variants: 8
+  combination_mode: summed
+  loss_weights:
+    clip: 1.0
+    parallel_organ_clip: 0.5
+  optimizer:
+    _target_: torch.optim.AdamW
+    _convert_: all
+    weight_decay: 0.05
+logger:
+  experiment: dinov2
+  _target_: raidium_logger.RaidiumLogger
+  repo: .
+  project: magritte
+  run_hash: 70620a62f51a46bf944646c9
+  run_name: magritte-chest-abdomen-parallel-organs-atlas
+  model: null
+  run_type: train
+  train_metric_prefix: train/
+  val_metric_prefix: val/
+  test_metric_prefix: test/
+  system_tracking_interval: 10
+  log_system_params: true
+  capture_terminal_logs: false
+callbacks:
+  cooldown_checkpoint:
+    _target_: dinov2.train.dino_module.CooldownCheckpoint
+    max_iter: ${eval:${optim.epoch_length}*${optim.epochs}}
+    output_dir: ${trainer.default_root_dir}
+    cooldown_iters: ${eval:${optim.epoch_length}*${optim.cooldown_epochs}}
+  learning_rate_monitor:
+    _target_: pytorch_lightning.callbacks.LearningRateMonitor
+    logging_interval: step
+  model_checkpoint:
+    _target_: pytorch_lightning.callbacks.ModelCheckpoint
+    dirpath: ${trainer.default_root_dir}
+    save_weights_only: false
+    save_last: true
+    save_top_k: 3
+    monitor: step
+    mode: max
+    every_n_train_steps: ${optim.epoch_length}
+  progress_bar:
+    _target_: dinov2.progress_bar.CustomTQDMProgressBar
+  teacher_checkpoint:
+    _target_: dinov2.train.dino_module.TeacherCheckpoint
+    every_n_train_steps: ${optim.epoch_length}
+    output_dir: ${trainer.default_root_dir}
+    cooldown_start_step: ${eval:${optim.epoch_length}*${optim.epochs}-${optim.epoch_length}*${optim.cooldown_epochs}}
+  model_checkpoint_eval:
+    _target_: pytorch_lightning.callbacks.ModelCheckpoint
+    dirpath: ${trainer.default_root_dir}/eval
+    save_weights_only: true
+    save_last: true
+    save_top_k: 10
+    monitor: step
+    every_n_train_steps: ${eval:${optim.epoch_length} * ${optim.epochs} // 10}
+  timing:
+    _target_: dinov2.train.callbacks.timing_callback.TimingCallback
+text_model_name: qwen3_8
+num_augmented_versions: 16
+findings_composition_mode: one_per_organ
+reports_suffix: _findings
+num_organs_cap: 200
+compile_model: false

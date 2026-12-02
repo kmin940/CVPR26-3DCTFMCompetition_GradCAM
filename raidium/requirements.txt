@@ -1,0 +1,8 @@
+numpy>=1.24
+nibabel>=5.1
+SimpleITK>=2.3
+h5py>=3.10
+tqdm>=4.66
+omegaconf>=2.3
+einops>=0.7
+timm>=1.0
